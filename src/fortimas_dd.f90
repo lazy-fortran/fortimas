@@ -257,6 +257,8 @@ contains
                             this%alternative(i) = xml%attribute_value(k)
                         end select
                     end do
+                    ! DD 3 inherits units by name, as IMAS-Python resolves them
+                    if (this%units(i) == "as_parent") this%units(i) = this%units(current)
                     call classify(data_type, this%kind(i), this%rank(i))
                     if (this%kind(i) < 0) then
                         call status%set(FORTIO_EFORMAT, "unknown data_type " // data_type%str() &

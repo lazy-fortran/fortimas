@@ -18,17 +18,20 @@ def lines(path):
     for ids in root.iter("IDS"):
         out.append(f"IDS {ids.get('name')}")
 
-        def walk(node):
+        def walk(node, parent_units):
             for f in node.findall("field"):
+                units = f.get("units", "")
+                if units == "as_parent":  # resolved as in IMAS-Python's IDSMetadata
+                    units = parent_units
                 t = f.get("data_type")
                 t = NORMALIZE.get(t.lower(), t)
                 coords = " ".join(f.get(f"coordinate{k}", "") for k in range(1, 7)).rstrip()
-                out.append(f"{ids.get('name')}/{f.get('path')} {t} [{f.get('units', '')}] "
+                out.append(f"{ids.get('name')}/{f.get('path')} {t} [{units}] "
                            f"[{coords}] [{f.get('cocos_label_transformation', '')}] "
                            f"[{f.get('change_nbc_previous_name', '')}]")
-                walk(f)
+                walk(f, units)
 
-        walk(ids)
+        walk(ids, "")
     return out
 
 

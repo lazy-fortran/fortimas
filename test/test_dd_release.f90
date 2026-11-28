@@ -14,7 +14,7 @@ program test_dd_release
     call get_environment_variable("FORTIMAS_DD_DIR", dir, n)
     if (n == 0) then
         print "(a)", "FORTIMAS_DD_DIR not set, released Data Dictionaries not checked"
-        stop
+        stop 77
     end if
     do v = 1, size(versions)
         xml = dir(1:n) // "/" // trim(versions(v)) // ".xml"
