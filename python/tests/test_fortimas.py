@@ -62,6 +62,26 @@ def main():
         with netCDF4.Dataset(path) as ds:
             v = ds["mhd_linear/0/time_slice.toroidal_mode.plasma.b_field_perturbed.coordinate1.real"]
             assert np.array_equal(v[0, 0], field.real)
+    extension_round_trip(directory, field)
+
+
+def extension_round_trip(directory, field):
+    """A node of dd/extensions is written and read like an official one."""
+    extension = Path(__file__).resolve().parents[2] / "dd" / "extensions" / "mhd_linear_displacement.xml"
+    path = "time_slice(1)/toroidal_mode(1)/plasma/displacement/coordinate2/imaginary"
+    dd = fortimas.DataDictionary(Path(directory) / "4.1.1.xml", extensions=[extension])
+    assert dd.version == "4.1.1"
+    assert dd.node("mhd_linear", path) == (fortimas.FLT, 2)
+    assert dd.units("mhd_linear", path) == "m"
+    ml = fortimas.IDS(dd, "mhd_linear")
+    ml["ids_properties/homogeneous_time"] = 1
+    ml["time"] = [0.5]
+    ml[path] = field.imag
+    with tempfile.TemporaryDirectory() as tmp:
+        fortimas.write_al(tmp, ml)
+        assert np.array_equal(fortimas.read_al(tmp, dd, "mhd_linear")[path], field.imag)
+        fortimas.write_netcdf(Path(tmp) / "x.nc", ml)
+        assert np.array_equal(fortimas.read_netcdf(Path(tmp) / "x.nc", dd, "mhd_linear")[path], field.imag)
 
 
 if __name__ == "__main__":

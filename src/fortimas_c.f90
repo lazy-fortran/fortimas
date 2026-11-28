@@ -17,7 +17,7 @@ module fortimas_c
     private
 
     ! the C entry points must be public to be exported from the shared library
-    public :: fortimas_api_version, fortimas_last_error, fortimas_dd_load, &
+    public :: fortimas_api_version, fortimas_last_error, fortimas_dd_load, fortimas_dd_extend, &
         fortimas_dd_free, fortimas_dd_version, fortimas_node, fortimas_node_units, &
         fortimas_ids_new, fortimas_ids_free, fortimas_ids_has, fortimas_ids_count, &
         fortimas_ids_resize, fortimas_ids_shape, fortimas_ids_put_double, &
@@ -178,6 +178,16 @@ contains
         end if
         dd = c_loc(box)
     end function fortimas_dd_load
+
+    integer(c_int) function fortimas_dd_extend(dd, path) bind(C, name="fortimas_dd_extend")
+        type(c_ptr), value :: dd, path
+        type(dd_box_t), pointer :: box
+        type(fortio_status_t) :: st
+
+        box => dd_of(dd)
+        call box%dd%extend(from_c(path), st)
+        fortimas_dd_extend = result_of(st)
+    end function fortimas_dd_extend
 
     subroutine fortimas_dd_free(dd) bind(C, name="fortimas_dd_free")
         type(c_ptr), value :: dd

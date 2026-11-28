@@ -80,6 +80,22 @@ this repository. `tools/fetch-dd [DIR]` downloads the releases pinned in
 [IMAS-Data-Dictionaries](https://github.com/iterorganization/IMAS-Data-Dictionaries)
 and checks their SHA-256.
 
+### Extensions
+
+`dd%extend(path, status)`, `fortimas_dd_extend` and
+`DataDictionary(path, extensions=[...])` add nodes from a file in the
+`IDSDef.xml` layout, whose `IDS` and `field` elements nest the new fields under
+existing ones. The official definitions stay unchanged.
+`dd/extensions/mhd_linear_displacement.xml` adds
+`mhd_linear/time_slice/toroidal_mode/plasma/displacement/coordinate1..3`: the
+displacement as a complex vector on the outward normal, `phi_hat x n` and
+`phi_hat`. This is the form proposed in
+[IMAS-Data-Dictionary discussion 318](https://github.com/iterorganization/IMAS-Data-Dictionary/discussions/318).
+
+IMAS-Python and IMASdd.jl read IMAS-Core HDF5 entries with extension nodes and
+skip those nodes, and IMASdd.jl warns about them. IMAS-Python rejects IMAS netCDF
+files that contain them.
+
 ## Tests
 
 ```sh

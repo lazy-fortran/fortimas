@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- fortimas extension: displacement as a full complex vector in mhd_linear, as proposed in
+     https://github.com/iterorganization/IMAS-Data-Dictionary/discussions/318 .
+     Orthonormal physical components on the outward normal n, phi_hat x n and phi_hat. -->
+<IDSs>
+ <IDS name="mhd_linear">
+  <field name="time_slice" path="time_slice">
+   <field name="toroidal_mode" path="time_slice/toroidal_mode">
+    <field name="plasma" path="time_slice/toroidal_mode/plasma">
+     <field name="displacement" path="time_slice/toroidal_mode/plasma/displacement" path_doc="time_slice/toroidal_mode/plasma/displacement" data_type="structure" units="m" lifecycle_status="alpha" documentation="Displacement of the modes, orthonormal physical components on the outward normal n, phi_hat x n and phi_hat (fortimas extension, IMAS-Data-Dictionary discussion 318)">
+      <field name="coordinate1" path="time_slice/toroidal_mode/plasma/displacement/coordinate1" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate1" data_type="structure" units="m" documentation="First coordinate (outward normal)">
+       <field name="real" path="time_slice/toroidal_mode/plasma/displacement/coordinate1/real" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate1/real" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Real part"/>
+       <field name="imaginary" path="time_slice/toroidal_mode/plasma/displacement/coordinate1/imaginary" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate1/imaginary" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Imaginary part"/>
+      </field>
+      <field name="coordinate2" path="time_slice/toroidal_mode/plasma/displacement/coordinate2" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate2" data_type="structure" units="m" documentation="Second coordinate (phi_hat x normal, poloidal)">
+       <field name="real" path="time_slice/toroidal_mode/plasma/displacement/coordinate2/real" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate2/real" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Real part"/>
+       <field name="imaginary" path="time_slice/toroidal_mode/plasma/displacement/coordinate2/imaginary" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate2/imaginary" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Imaginary part"/>
+      </field>
+      <field name="coordinate3" path="time_slice/toroidal_mode/plasma/displacement/coordinate3" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate3" data_type="structure" units="m" documentation="Third coordinate (toroidal, phi_hat)">
+       <field name="real" path="time_slice/toroidal_mode/plasma/displacement/coordinate3/real" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate3/real" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Real part"/>
+       <field name="imaginary" path="time_slice/toroidal_mode/plasma/displacement/coordinate3/imaginary" path_doc="time_slice/toroidal_mode/plasma/displacement/coordinate3/imaginary" data_type="FLT_2D" type="dynamic" units="m" coordinate1="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim1" coordinate2="time_slice(itime)/toroidal_mode(i1)/plasma/grid/dim2" documentation="Imaginary part"/>
+      </field>
+     </field>
+    </field>
+   </field>
+  </field>
+ </IDS>
+</IDSs>
