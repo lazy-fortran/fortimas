@@ -422,7 +422,7 @@ contains
         type(string_t) :: group, var, attr
         type(dd_t), pointer :: dd
         logical :: homogeneous, sparse, complex_done
-        integer(int32), allocatable :: ht_value
+        integer(int32) :: ht_value
         type(string_t), allocatable :: later_paths(:)
         type(names_t), allocatable :: later_dims(:)
 
@@ -433,7 +433,7 @@ contains
         call ids%put("ids_properties/version_put/access_layer_language", "fortimas 0.1.0", status)
         call status%clear()
         homogeneous = .false.
-        call ids%get("ids_properties/homogeneous_time", ht_value, status)
+        call ids%get_scalar("ids_properties/homogeneous_time", ht_value, status)
         if (status%ok()) homogeneous = ht_value == 1
         call status%clear()
         group = "/" // ids%name // "/" // string(occurrence)

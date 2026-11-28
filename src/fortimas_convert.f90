@@ -678,7 +678,7 @@ contains
         type(path_map_t) :: o2n, n2o
         integer :: vs(3), vt(3)
         logical :: down
-        integer(int32), allocatable :: ht
+        integer(int32) :: ht
         !> Indexed source path of the structure whose child is being converted.
         character(len=:), allocatable :: current_source
 
@@ -691,7 +691,7 @@ contains
         vt = parse_version(target%dd%version%str())
         if (source%name == "pulse_schedule" .and. compare(vs, [3, 40, 0]) < 0 .and. &
             compare(vt, [3, 40, 0]) >= 0) then
-            call source%get("ids_properties/homogeneous_time", ht, status)
+            call source%get_scalar("ids_properties/homogeneous_time", ht, status)
             if (status%ok() .and. ht == 0) then
                 call status%set(FORTIO_ENOTSUP, "pulse_schedule with heterogeneous time " // &
                     "from DD before 3.40 is not converted")
@@ -1194,10 +1194,10 @@ contains
         !> `path` in the instance being copied (taken from `current_prefix`).
         integer(int32) function source_int_near(path, want)
             character(len=*), intent(in) :: path, want
-            integer(int32), allocatable :: v
+            integer(int32) :: v
 
             source_int_near = 1
-            call source%get(locate(current_source, want), v, status)
+            call source%get_scalar(locate(current_source, want), v, status)
             if (status%ok()) then
                 source_int_near = v
             end if
@@ -1210,15 +1210,15 @@ contains
             type(ids_node_t), intent(in) :: item
             character(len=*), intent(in) :: path, tpath
             logical, intent(in) :: to4
-            integer(int32), allocatable :: closed
+            integer(int32) :: closed
             type(leaf_t) :: l
             character(len=:), allocatable :: parent
 
             parent = path(1:index(path, "/", back=.true.))
             if (to4) then
-                call source%get(locate(current_source, parent // "centreline/closed"), closed, status)
+                call source%get_scalar(locate(current_source, parent // "centreline/closed"), closed, status)
             else
-                call target%get(locate(tpath, parent // "centreline/closed"), closed, status)
+                call target%get_scalar(locate(tpath, parent // "centreline/closed"), closed, status)
             end if
             if (.not. status%ok()) then
                 call status%clear()
@@ -1373,7 +1373,7 @@ contains
         subroutine boundary_3to4()
             integer :: t, nt, nodes, nx, j, k
             real(real64), allocatable :: psi_axis, psi_boundary, r, z, psi_sep, psi_sec
-            integer(int32), allocatable :: btype
+            integer(int32) :: btype
             character(len=:), allocatable :: s3, s4, nd
             logical :: axis_minimum
             integer(int64) :: none(0)
@@ -1391,17 +1391,22 @@ contains
                 end if
                 nd = s4 // "/contour_tree/node"
                 call fresh(nd, nodes)
+                ! IMAS-Python compares with the empty value -9e40 when psi_boundary is unset
                 if (.not. get_real(s3 // "/global_quantities/psi_boundary", psi_boundary)) &
-                    psi_boundary = huge(1.0_real64)
+                    psi_boundary = -9.0e40_real64
                 axis_minimum = -psi_axis < -psi_boundary
                 call put_i(nd // "(1)/critical_type", merge(0, 2, axis_minimum))
                 if (get_real(s3 // "/global_quantities/magnetic_axis/r", r)) call put_r(nd // "(1)/r", r)
                 if (get_real(s3 // "/global_quantities/magnetic_axis/z", z)) call put_r(nd // "(1)/z", z)
                 call put_r(nd // "(1)/psi", -psi_axis)
                 if (nodes >= 2) then
+                    l => source%leaf(s3 // "/boundary_separatrix/type")
                     btype = -1
-                    call source%get(s3 // "/boundary_separatrix/type", btype, status)
-                    call status%clear()
+                    if (associated(l)) then
+                        if (allocated(l%leaf%ints)) then
+                            if (size(l%leaf%ints) > 0) btype = l%leaf%ints(1)
+                        end if
+                    end if
                     if (btype == 0) then
                         call put_i(nd // "(2)/critical_type", merge(2, 0, axis_minimum))
                         if (get_real(s3 // "/boundary_separatrix/active_limiter_point/r", r)) &

@@ -55,6 +55,11 @@ module fortimas_ids
         procedure, private :: get_strings => ids_get_strings
         procedure, private :: get_text => ids_get_text
         generic :: get => get_real, get_int, get_complex, get_strings, get_text
+        !> Scalars into non-allocatable variables: gfortran 16 loses the
+        !> allocation of an allocatable scalar passed to the assumed-rank `get`.
+        procedure, private :: get_real_scalar => ids_get_real_scalar
+        procedure, private :: get_int_scalar => ids_get_int_scalar
+        generic :: get_scalar => get_real_scalar, get_int_scalar
         procedure :: put_flat => ids_put_flat
         procedure :: leaf => ids_leaf
         procedure :: node_pointer => ids_node_pointer
@@ -563,6 +568,30 @@ contains
             x = reshape(node%leaf%reals, [s(1), s(2), s(3), s(4), s(5), s(6)])
         end select
     end subroutine ids_get_real
+
+    subroutine ids_get_real_scalar(this, path, x, status)
+        class(ids_t), intent(inout), target :: this
+        character(len=*), intent(in) :: path
+        real(real64), intent(out) :: x
+        type(fortio_status_t), intent(inout) :: status
+        type(ids_node_t), pointer :: node
+
+        x = 0
+        call leaf_for_get(this, path, DD_FLT, 0, node, status)
+        if (status%ok()) x = node%leaf%reals(1)
+    end subroutine ids_get_real_scalar
+
+    subroutine ids_get_int_scalar(this, path, x, status)
+        class(ids_t), intent(inout), target :: this
+        character(len=*), intent(in) :: path
+        integer(int32), intent(out) :: x
+        type(fortio_status_t), intent(inout) :: status
+        type(ids_node_t), pointer :: node
+
+        x = 0
+        call leaf_for_get(this, path, DD_INT, 0, node, status)
+        if (status%ok()) x = node%leaf%ints(1)
+    end subroutine ids_get_int_scalar
 
     subroutine ids_get_int(this, path, x, status)
         class(ids_t), intent(inout), target :: this
