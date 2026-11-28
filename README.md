@@ -23,6 +23,18 @@ call cp%put("profiles_1d(1)/grid/rho_tor_norm", rho, status)
 Paths are relative to the IDS, with array-of-structure elements counted from 1.
 Arrays keep the Data Dictionary dimension order (coordinate1 first).
 
+## Access Layer HDF5
+
+`write_al(dir, list, occurrences, status)` and `read_al(dir, ids, occurrence, status)`
+write and read a data entry in the layout of IMAS-Core's HDF5 backend (`imas:hdf5`).
+The entry contains `master.h5` with one external link per IDS, and one file
+`<ids>.h5` per IDS (`<ids>_<occurrence>.h5` for later occurrences). The datasets
+are tensorized over arrays of structures and named `a[]&b&c`, with `_SHAPE` and
+`&AOS_SHAPE` datasets. From C the calls are `fortimas_al_write` and
+`fortimas_al_read`, and from Python `fortimas.write_al` and `fortimas.read_al`.
+Datasets are written with fixed extents, so IMAS-Core can read such an entry but
+cannot append time slices to it.
+
 ## Data Dictionary versions
 
 `convert_ids(source, target, status, bridge, identifier_dir)` converts an IDS to
@@ -79,10 +91,11 @@ cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build
 The tests compare the Data Dictionary reader with Python's ElementTree, check the
 netCDF files with netCDF4-python and `ncdump`, and run the C API from C and Python.
 With `FORTIMAS_IMAS_PYTHON` pointing to a Python interpreter that has
-`imas-python[netcdf]` installed, two more CTest cases run on every IDS of DD 3.42.2
+`imas-python[netcdf]` and `imas-core` installed, three more CTest cases run on every IDS of DD 3.42.2
 and 4.1.1, filled with random data:
 
 - `imas_interop` exchanges the IDS with IMAS-Python in both directions.
+- `imas_al` exchanges the IDS with IMAS-Core's HDF5 backend in both directions.
 - `imas_convert` converts it to the other version and compares the result with
   IMAS-Python's `convert_ids`.
 

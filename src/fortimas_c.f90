@@ -12,6 +12,7 @@ module fortimas_c
     use fortimas_ids, only: ids_t, ids_node_t
     use fortimas_netcdf, only: write_ids, read_ids
     use fortimas_convert, only: convert_ids
+    use fortimas_alh5, only: write_al_ids, write_al_master, read_al
     implicit none
     private
 
@@ -24,7 +25,7 @@ module fortimas_c
         fortimas_ids_put_strings, fortimas_ids_get_double, fortimas_ids_get_int, &
         fortimas_ids_get_complex, fortimas_ids_get_string, fortimas_ids_get_strings, &
         fortimas_ids_filled_count, fortimas_ids_filled_path, fortimas_netcdf_write, &
-        fortimas_netcdf_read, fortimas_ids_convert
+        fortimas_netcdf_read, fortimas_ids_convert, fortimas_al_write, fortimas_al_read
 
     integer(c_int), parameter :: API_VERSION = 1
 
@@ -600,6 +601,50 @@ contains
         end if
         ids = c_loc(box)
     end function fortimas_netcdf_read
+
+    integer(c_int) function fortimas_al_write(dir, ids, occurrences, n) bind(C, name="fortimas_al_write")
+        type(c_ptr), value :: dir, ids, occurrences
+        integer(c_int), value :: n
+        type(c_ptr), pointer :: handles(:)
+        integer(c_int), pointer :: occ(:)
+        type(string_t), allocatable :: names(:)
+        type(ids_box_t), pointer :: box
+        type(fortio_status_t) :: st
+        integer :: k
+
+        call c_f_pointer(ids, handles, [n])
+        call c_f_pointer(occurrences, occ, [n])
+        allocate (names(n))
+        do k = 1, n
+            box => ids_of(handles(k))
+            call write_al_ids(from_c(dir), box%ids, int(occ(k)), st)
+            if (.not. st%ok()) exit
+            names(k) = box%ids%name
+        end do
+        if (st%ok()) call write_al_master(from_c(dir), names, int(occ), st)
+        fortimas_al_write = result_of(st)
+    end function fortimas_al_write
+
+    integer(c_int) function fortimas_al_read(dir, dd, name, occurrence, ids) bind(C, name="fortimas_al_read")
+        type(c_ptr), value :: dir, dd, name
+        integer(c_int), value :: occurrence
+        type(c_ptr), intent(out) :: ids
+        type(dd_box_t), pointer :: dbox
+        type(ids_box_t), pointer :: box
+        type(fortio_status_t) :: st
+
+        ids = c_null_ptr
+        dbox => dd_of(dd)
+        allocate (box)
+        call box%ids%init(dbox%dd, from_c(name), st)
+        if (st%ok()) call read_al(from_c(dir), box%ids, int(occurrence), st)
+        fortimas_al_read = result_of(st)
+        if (fortimas_al_read /= 0) then
+            deallocate (box)
+            return
+        end if
+        ids = c_loc(box)
+    end function fortimas_al_read
 
     ! the binding label must differ from the module name fortimas_convert, both
     ! being global identifiers

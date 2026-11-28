@@ -3,6 +3,7 @@
 #include <fortimas.h>
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -88,6 +89,20 @@ int main(void)
     expect(strcmp(text, "from C") == 0, "string value");
     check(fortimas_ids_count(back, "time_slice(1)/toroidal_mode", &count), "count");
     expect(count == 1, "count value");
+
+    /* Access Layer HDF5 entry: the same values back */
+    {
+        fortimas_ids *al = NULL;
+        mkdir("build/capi-al", 0755);
+        check(fortimas_al_write("build/capi-al", &ml, &occurrence, 1), "al_write");
+        check(fortimas_al_read("build/capi-al", dd, "mhd_linear", 0, &al), "al_read");
+        check(fortimas_ids_get_double(al, "time_slice(1)/toroidal_mode(1)/plasma/b_field_perturbed/coordinate1/real",
+                                      &got[0][0], 6), "al get 2-D");
+        for (i = 0; i < 3; i++)
+            for (j = 0; j < 2; j++)
+                expect(got[i][j] == re[i][j], "al 2-D values");
+        fortimas_ids_free(al);
+    }
 
     /* DD 4 to 3.42: 3.42 has n_phi besides the older n_tor, and psi changes sign
      * from COCOS 17 to 11 */
