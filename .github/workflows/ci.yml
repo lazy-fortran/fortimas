@@ -121,7 +121,7 @@ jobs:
         if: steps.stale.outputs.skip != '1'
         run: |
           python3 -m venv "$RUNNER_TEMP/imas"
-          "$RUNNER_TEMP/imas/bin/pip" install -q "imas-python[netcdf]==2.3.1"
+          "$RUNNER_TEMP/imas/bin/pip" install -q "imas-python[netcdf]==2.3.1" "imas-core==5.7.3"
           echo "FORTIMAS_IMAS_PYTHON=$RUNNER_TEMP/imas/bin/python" >> "$GITHUB_ENV"
       - name: Check
         if: steps.stale.outputs.skip != '1'

@@ -75,6 +75,8 @@ _signature("fortimas_ids_filled_path", _handle, ctypes.c_int64, ctypes.c_char_p,
 _signature("fortimas_netcdf_write", _c_char_p, ctypes.POINTER(_handle), ctypes.POINTER(ctypes.c_int),
            ctypes.c_int)
 _signature("fortimas_netcdf_read", _c_char_p, _handle, _c_char_p, ctypes.c_int, ctypes.POINTER(_handle))
+_signature("fortimas_al_write", _c_char_p, ctypes.POINTER(_handle), ctypes.POINTER(ctypes.c_int), ctypes.c_int)
+_signature("fortimas_al_read", _c_char_p, _handle, _c_char_p, ctypes.c_int, ctypes.POINTER(_handle))
 _signature("fortimas_ids_convert", _handle, _handle, _handle, _c_char_p, ctypes.POINTER(_handle))
 _lib.fortimas_dd_free.argtypes = [_handle]
 _lib.fortimas_dd_free.restype = None
@@ -229,6 +231,24 @@ def read_netcdf(path, dd, name, occurrence=0):
     handle = _handle()
     _check(_lib.fortimas_netcdf_read(_b(os.fspath(path)), dd._handle, _b(name), occurrence,
                                      ctypes.byref(handle)))
+    return IDS(dd, name, handle)
+
+
+def write_al(directory, ids, occurrences=None):
+    """Write IDSs as an IMAS Access Layer HDF5 data entry in the existing ``directory``."""
+    if isinstance(ids, IDS):
+        ids = [ids]
+    occurrences = occurrences or [0] * len(ids)
+    handles = (_handle * len(ids))(*[x._handle for x in ids])
+    occ = (ctypes.c_int * len(ids))(*occurrences)
+    _check(_lib.fortimas_al_write(_b(os.fspath(directory)), handles, occ, len(ids)))
+
+
+def read_al(directory, dd, name, occurrence=0):
+    """Read occurrence ``occurrence`` of IDS ``name`` from an IMAS Access Layer HDF5 entry."""
+    handle = _handle()
+    _check(_lib.fortimas_al_read(_b(os.fspath(directory)), dd._handle, _b(name), occurrence,
+                                 ctypes.byref(handle)))
     return IDS(dd, name, handle)
 
 

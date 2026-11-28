@@ -93,6 +93,12 @@ int fortimas_ids_filled_path(fortimas_ids *ids, int64_t index, char *buffer, siz
 int fortimas_netcdf_write(const char *path, fortimas_ids *const *ids, const int *occurrences, int n);
 int fortimas_netcdf_read(const char *path, const fortimas_dd *dd, const char *name, int occurrence, fortimas_ids **ids);
 
+/* IMAS Access Layer HDF5 data entries (the IMAS-Core HDF5 backend): write stores n
+ * IDSs, ids[k] as occurrence occurrences[k], in the existing directory dir, with a
+ * master.h5 linking exactly these. */
+int fortimas_al_write(const char *dir, fortimas_ids *const *ids, const int *occurrences, int n);
+int fortimas_al_read(const char *dir, const fortimas_dd *dd, const char *name, int occurrence, fortimas_ids **ids);
+
 /* Convert an IDS to the Data Dictionary dd, following the NBC rules of IMAS-Python's
  * convert_ids. bridge is DD 3.41.0 (needed from DD 3.42 to DD 4, else NULL) and
  * identifier_dir the identifiers directory of the DD release (or NULL). */
