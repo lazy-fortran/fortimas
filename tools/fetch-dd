@@ -1,17 +1,21 @@
 #!/bin/sh
-# Download the Data Dictionary definitions listed in dd/versions.txt into DIR
-# (default build/dd) and check their SHA-256.
+# Download the Data Dictionary definitions and identifier enumerations listed in
+# dd/versions.txt into DIR (default build/dd) and check their SHA-256.
 #     tools/fetch-dd [DIR]
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 dir=${1:-build/dd}
 mkdir -p "$dir"
 commit=$(sed -n 's/^# commit //p' "$here/dd/versions.txt")
-grep -v '^#' "$here/dd/versions.txt" | while read -r version sum; do
-    file="$dir/$version.xml"
+grep -v '^#' "$here/dd/versions.txt" | while read -r entry sum; do
+    case $entry in
+    */*) source=$entry file="$dir/$entry" ;;
+    *) source=data-dictionary/$entry.xml file="$dir/$entry.xml" ;;
+    esac
     if [ ! -f "$file" ]; then
+        mkdir -p "$(dirname "$file")"
         curl -fsSL -o "$file.part" \
-            "https://raw.githubusercontent.com/iterorganization/IMAS-Data-Dictionaries/$commit/data-dictionary/$version.xml"
+            "https://raw.githubusercontent.com/iterorganization/IMAS-Data-Dictionaries/$commit/$source"
         mv "$file.part" "$file"
     fi
     if command -v sha256sum > /dev/null; then

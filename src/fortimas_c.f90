@@ -11,6 +11,7 @@ module fortimas_c
     use fortimas_dd, only: dd_t
     use fortimas_ids, only: ids_t, ids_node_t
     use fortimas_netcdf, only: write_ids, read_ids
+    use fortimas_convert, only: convert_ids
     implicit none
     private
 
@@ -23,7 +24,7 @@ module fortimas_c
         fortimas_ids_put_strings, fortimas_ids_get_double, fortimas_ids_get_int, &
         fortimas_ids_get_complex, fortimas_ids_get_string, fortimas_ids_get_strings, &
         fortimas_ids_filled_count, fortimas_ids_filled_path, fortimas_netcdf_write, &
-        fortimas_netcdf_read
+        fortimas_netcdf_read, fortimas_ids_convert
 
     integer(c_int), parameter :: API_VERSION = 1
 
@@ -599,5 +600,43 @@ contains
         end if
         ids = c_loc(box)
     end function fortimas_netcdf_read
+
+    ! the binding label must differ from the module name fortimas_convert, both
+    ! being global identifiers
+    integer(c_int) function fortimas_ids_convert(source, dd, bridge, identifier_dir, ids) &
+            bind(C, name="fortimas_ids_convert")
+        type(c_ptr), value :: source, dd, bridge, identifier_dir
+        type(c_ptr), intent(out) :: ids
+        type(ids_box_t), pointer :: from, box
+        type(dd_box_t), pointer :: target_dd, bridge_dd
+        type(fortio_status_t) :: st
+
+        ids = c_null_ptr
+        from => ids_of(source)
+        target_dd => dd_of(dd)
+        allocate (box)
+        call box%ids%init(target_dd%dd, from%ids%name%str(), st)
+        if (st%ok()) then
+            if (c_associated(bridge)) then
+                bridge_dd => dd_of(bridge)
+                if (c_associated(identifier_dir)) then
+                    call convert_ids(from%ids, box%ids, st, bridge=bridge_dd%dd, &
+                        identifier_dir=from_c(identifier_dir))
+                else
+                    call convert_ids(from%ids, box%ids, st, bridge=bridge_dd%dd)
+                end if
+            else if (c_associated(identifier_dir)) then
+                call convert_ids(from%ids, box%ids, st, identifier_dir=from_c(identifier_dir))
+            else
+                call convert_ids(from%ids, box%ids, st)
+            end if
+        end if
+        fortimas_ids_convert = result_of(st)
+        if (fortimas_ids_convert /= 0) then
+            deallocate (box)
+            return
+        end if
+        ids = c_loc(box)
+    end function fortimas_ids_convert
 
 end module fortimas_c

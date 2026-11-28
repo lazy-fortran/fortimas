@@ -23,6 +23,21 @@ call cp%put("profiles_1d(1)/grid/rho_tor_norm", rho, status)
 Paths are relative to the IDS, with array-of-structure elements counted from 1.
 Arrays keep the Data Dictionary dimension order (coordinate1 first).
 
+## Data Dictionary versions
+
+`convert_ids(source, target, status, bridge, identifier_dir)` converts an IDS to
+another DD version with the rules of IMAS-Python's `convert_ids`:
+
+- renames and type changes from the DD change records
+- nodes missing in the target are dropped
+- from DD 3 to 4, the COCOS 11 to 17 sign change of psi-like quantities
+- the special migrations, for example the equilibrium boundary to `contour_tree`
+
+`bridge` is DD 3.41.0, which the conversion from DD 3.42 to 4 needs.
+`identifier_dir` is the `identifiers` directory of the DD release, which supplies
+identifier names and descriptions. From C the call is `fortimas_ids_convert`, and
+from Python it is `fortimas.convert(ids, dd, bridge, identifier_dir)`.
+
 ## C and Python
 
 `include/fortimas.h` is the C API: opaque handles, status codes, C-order arrays
@@ -64,7 +79,11 @@ cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build
 The tests compare the Data Dictionary reader with Python's ElementTree, check the
 netCDF files with netCDF4-python and `ncdump`, and run the C API from C and Python.
 With `FORTIMAS_IMAS_PYTHON` pointing to a Python interpreter that has
-`imas-python[netcdf]` installed, the CTest case `imas_interop` exchanges every IDS of DD 3.42.2 and
-4.1.1, filled with random data, with IMAS-Python in both directions.
+`imas-python[netcdf]` installed, two more CTest cases run on every IDS of DD 3.42.2
+and 4.1.1, filled with random data:
+
+- `imas_interop` exchanges the IDS with IMAS-Python in both directions.
+- `imas_convert` converts it to the other version and compares the result with
+  IMAS-Python's `convert_ids`.
 
 The plan is in [ROADMAP.md](ROADMAP.md).

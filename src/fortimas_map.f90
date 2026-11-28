@@ -43,7 +43,7 @@ contains
         end do
     end function slot
 
-    subroutine map_set(this, key, value)
+    recursive subroutine map_set(this, key, value)
         class(map_t), intent(inout) :: this
         character(len=*), intent(in) :: key
         integer, intent(in) :: value

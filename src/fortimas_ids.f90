@@ -57,6 +57,7 @@ module fortimas_ids
         generic :: get => get_real, get_int, get_complex, get_strings, get_text
         procedure :: put_flat => ids_put_flat
         procedure :: leaf => ids_leaf
+        procedure :: node_pointer => ids_node_pointer
         procedure, private :: walk
     end type ids_t
 
@@ -478,6 +479,16 @@ contains
         if (present(cplx)) node%leaf%cplx = cplx
         if (present(strs)) node%leaf%strs = strs
     end subroutine ids_put_flat
+
+    !> Node at `path` (a structure, a structure element or a leaf), or null.
+    function ids_node_pointer(this, path) result(node)
+        class(ids_t), intent(inout), target :: this
+        character(len=*), intent(in) :: path
+        type(ids_node_t), pointer :: node
+        type(fortio_status_t) :: st
+
+        call this%walk(path, .false., node, st)
+    end function ids_node_pointer
 
     !> Filled leaf at `path`, or null.
     function ids_leaf(this, path) result(node)

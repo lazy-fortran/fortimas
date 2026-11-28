@@ -75,6 +75,7 @@ _signature("fortimas_ids_filled_path", _handle, ctypes.c_int64, ctypes.c_char_p,
 _signature("fortimas_netcdf_write", _c_char_p, ctypes.POINTER(_handle), ctypes.POINTER(ctypes.c_int),
            ctypes.c_int)
 _signature("fortimas_netcdf_read", _c_char_p, _handle, _c_char_p, ctypes.c_int, ctypes.POINTER(_handle))
+_signature("fortimas_ids_convert", _handle, _handle, _handle, _c_char_p, ctypes.POINTER(_handle))
 _lib.fortimas_dd_free.argtypes = [_handle]
 _lib.fortimas_dd_free.restype = None
 _lib.fortimas_ids_free.argtypes = [_handle]
@@ -229,3 +230,16 @@ def read_netcdf(path, dd, name, occurrence=0):
     _check(_lib.fortimas_netcdf_read(_b(os.fspath(path)), dd._handle, _b(name), occurrence,
                                      ctypes.byref(handle)))
     return IDS(dd, name, handle)
+
+
+def convert(ids, dd, bridge=None, identifier_dir=None):
+    """The IDS ``ids`` converted to the Data Dictionary ``dd``.
+
+    ``bridge`` is DD 3.41.0, used from DD 3.42 to DD 4, and ``identifier_dir`` the
+    identifiers directory of the DD release, for identifier names and descriptions.
+    """
+    handle = _handle()
+    _check(_lib.fortimas_ids_convert(ids._handle, dd._handle, bridge._handle if bridge else None,
+                                 _b(os.fspath(identifier_dir)) if identifier_dir else None,
+                                 ctypes.byref(handle)))
+    return IDS(dd, ids.name, handle)

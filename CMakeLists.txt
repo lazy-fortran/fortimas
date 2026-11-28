@@ -21,6 +21,7 @@ set(FORTIMAS_SOURCES
     src/fortimas_dd.f90
     src/fortimas_ids.f90
     src/fortimas_netcdf.f90
+    src/fortimas_convert.f90
     src/fortimas_c.f90)
 
 # One shared library with the C API for C, Python (ctypes) and other FFIs,
@@ -62,6 +63,11 @@ if(FORTIMAS_BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/imas_interop.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/build/imas-interop")
         set_tests_properties(imas_interop PROPERTIES ENVIRONMENT
+            "${test_env};FORTIMAS_IMAS_PYTHON=$ENV{FORTIMAS_IMAS_PYTHON};FORTIMAS_LIBRARY=$<TARGET_FILE:fortimas>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/python"
+            SKIP_RETURN_CODE 77 LABELS slow)
+        add_test(NAME imas_convert COMMAND Python3::Interpreter
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/imas_convert.py")
+        set_tests_properties(imas_convert PROPERTIES ENVIRONMENT
             "${test_env};FORTIMAS_IMAS_PYTHON=$ENV{FORTIMAS_IMAS_PYTHON};FORTIMAS_LIBRARY=$<TARGET_FILE:fortimas>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/python"
             SKIP_RETURN_CODE 77 LABELS slow)
     endif()
