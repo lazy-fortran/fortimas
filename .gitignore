@@ -1,0 +1,8 @@
+build/
+build-*/
+*.mod
+*.o
+*.a
+*.so
+*.dylib
+__pycache__/

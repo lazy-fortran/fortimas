@@ -1,0 +1,5 @@
+# Released IMAS Data Dictionary definitions fetched by tools/fetch-dd, from
+# https://github.com/iterorganization/IMAS-Data-Dictionaries (CC-BY-ND-4.0, unmodified).
+# commit 0e3ade45f84fafc3dc31314bb13fcf12d1334051
+3.42.2 95762978ad89648d806c18d9c8b94e9011facbd0efcde6bfbb4f5da1c1a39ec0
+4.1.1 22f6cef9e5937c13a4888d94462fd0f597cf66dca637e85e2a0fcb129335499c
