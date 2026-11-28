@@ -16,6 +16,7 @@ FORTIMAS_IMAS_PYTHON. Without either the test is skipped (exit code 77).
 
 import logging
 import os
+import random
 import re
 import sys
 
@@ -102,7 +103,9 @@ def main():
           for v in ("3.41.0", "3.42.2", "4.1.1")}
     factory = {v: imas.IDSFactory(v) for v in ("3.42.2", "4.1.1")}
     identifiers = os.path.join(directory, "identifiers")
-    np.random.seed(3)
+    seed = int(os.environ.get("FORTIMAS_TEST_SEED", "1"))
+    random.seed(seed)
+    np.random.seed(seed)
     failed = 0
     for source, target in (("3.42.2", "4.1.1"), ("4.1.1", "3.42.2")):
         checked = 0
@@ -125,6 +128,18 @@ def main():
                 failed += 1
                 print(f"{source} -> {target} {name}: {len(bad)} differences, first {bad[:3]}")
         print(f"{source} -> {target}: {checked} conversions compared")
+    # a magnetic axis without psi_boundary: IMAS-Python compares with the empty value
+    ids = factory["3.42.2"].new("equilibrium")
+    ids.ids_properties.homogeneous_time = 1
+    ids.time = [0.0]
+    ids.time_slice.resize(1)
+    ids.time_slice[0].global_quantities.psi_axis = 1.5
+    bad = differences(imas.convert_ids(ids, "4.1.1"),
+                      fortimas.convert(to_fortimas(ids, dd["3.42.2"]), dd["4.1.1"], bridge=dd["3.41.0"],
+                                       identifier_dir=identifiers))
+    if bad:
+        failed += 1
+        print(f"equilibrium without psi_boundary: {bad}")
     sys.exit(1 if failed else 0)
 
 

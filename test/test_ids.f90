@@ -10,9 +10,10 @@ program test_ids
     type(dd_t), target :: dd
     type(ids_t) :: cp
     type(fortio_status_t) :: st
-    real(real64), allocatable :: rho(:), z(:, :), t
+    real(real64), allocatable :: rho(:), z(:, :)
+    real(real64) :: t
     complex(real64), allocatable :: zeff(:, :)
-    integer(int32), allocatable :: ht
+    integer(int32) :: ht
     type(string_t), allocatable :: filled(:)
     type(string_t) :: label
     integer :: unit, i
@@ -73,10 +74,10 @@ program test_ids
     call cp%get("profiles_1d(1)/zeff", zeff, st)
     call check()
     call expect(zeff(1, 2) == cmplx(3, -3, real64), "complex round trip")
-    call cp%get("profiles_1d(1)/time", t, st)
+    call cp%get_scalar("profiles_1d(1)/time", t, st)
     call check()
     call expect(t == 0.25_real64, "scalar round trip")
-    call cp%get("ids_properties/homogeneous_time", ht, st)
+    call cp%get_scalar("ids_properties/homogeneous_time", ht, st)
     call check()
     call expect(ht == 1, "integer scalar")
     call cp%get("profiles_1d(2)/ion(3)/label", label, st)
