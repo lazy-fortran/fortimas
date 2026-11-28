@@ -89,6 +89,33 @@ int main(void)
     check(fortimas_ids_count(back, "time_slice(1)/toroidal_mode", &count), "count");
     expect(count == 1, "count value");
 
+    /* DD 4 to 3.42: 3.42 has n_phi besides the older n_tor, and psi changes sign
+     * from COCOS 17 to 11 */
+    {
+        fortimas_dd *dd3 = NULL;
+        fortimas_ids *cp = NULL, *ml3 = NULL, *cp3 = NULL;
+        double psi[2] = {1.0, 2.5}, psi3[2] = {0.0, 0.0};
+        int64_t two = 2;
+
+        snprintf(path, sizeof path, "%s/3.42.2.xml", dir);
+        check(fortimas_dd_load(path, &dd3), "dd_load 3.42.2");
+        check(fortimas_ids_convert(ml, dd3, NULL, NULL, &ml3), "convert mhd_linear");
+        check(fortimas_ids_get_int(ml3, "time_slice(1)/toroidal_mode(1)/n_phi", &n_got, 1), "get n_phi");
+        expect(n_got == 3, "n_phi kept in DD 3.42");
+        check(fortimas_ids_has(ml3, "time_slice(1)/toroidal_mode(1)/n_tor", &count), "has n_tor");
+        expect(count == 0, "n_tor stays empty");
+        check(fortimas_ids_new(dd, "core_profiles", &cp), "ids_new core_profiles");
+        check(fortimas_ids_put_int(cp, "ids_properties/homogeneous_time", 0, NULL, &ht), "put homogeneous_time");
+        check(fortimas_ids_put_double(cp, "profiles_1d(1)/grid/psi", 1, &two, psi), "put psi");
+        check(fortimas_ids_convert(cp, dd3, NULL, NULL, &cp3), "convert core_profiles");
+        check(fortimas_ids_get_double(cp3, "profiles_1d(1)/grid/psi", psi3, 2), "get psi");
+        expect(psi3[0] == -1.0 && psi3[1] == -2.5, "psi sign changed");
+        fortimas_ids_free(cp3);
+        fortimas_ids_free(ml3);
+        fortimas_ids_free(cp);
+        fortimas_dd_free(dd3);
+    }
+
     fortimas_ids_free(back);
     fortimas_ids_free(ml);
     fortimas_dd_free(dd);

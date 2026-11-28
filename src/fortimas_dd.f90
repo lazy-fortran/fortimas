@@ -36,6 +36,8 @@ module fortimas_dd
         type(string_t), allocatable :: cocos_label(:), cocos_expression(:)
         !> Quantities that may replace this node as coordinate (`;`-separated, DD 4).
         type(string_t), allocatable :: alternative(:)
+        !> Identifier enumeration file of an identifier structure (`doc_identifier`).
+        type(string_t), allocatable :: identifier(:)
         !> Index of the root node of every IDS, in file order.
         integer, allocatable :: roots(:)
         integer, allocatable, private :: last_child(:)
@@ -89,6 +91,7 @@ contains
         call resize_s(this%cocos_label, n)
         call resize_s(this%cocos_expression, n)
         call resize_s(this%alternative, n)
+        call resize_s(this%identifier, n)
 
     contains
 
@@ -255,6 +258,8 @@ contains
                             this%cocos_expression(i) = xml%attribute_value(k)
                         case ("alternative_coordinate1")
                             this%alternative(i) = xml%attribute_value(k)
+                        case ("doc_identifier")
+                            this%identifier(i) = xml%attribute_value(k)
                         end select
                     end do
                     ! DD 3 inherits units by name, as IMAS-Python resolves them
