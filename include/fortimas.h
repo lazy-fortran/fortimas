@@ -60,6 +60,8 @@ int fortimas_last_error(char *buffer, size_t size);
 
 /* Data Dictionary definition (an IDSDef.xml). */
 int fortimas_dd_load(const char *path, fortimas_dd **dd);
+/* Add the nodes of an extension file (IDSDef.xml layout) to dd. Existing nodes stay unchanged. */
+int fortimas_dd_extend(fortimas_dd *dd, const char *path);
 void fortimas_dd_free(fortimas_dd *dd);
 int fortimas_dd_version(const fortimas_dd *dd, char *buffer, size_t size);
 /* Kind and rank of a node; path may contain indices. */

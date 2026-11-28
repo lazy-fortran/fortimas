@@ -52,6 +52,7 @@ def _signature(name, *args):
 _signature("fortimas_last_error", ctypes.c_char_p, ctypes.c_size_t)
 _signature("fortimas_dd_load", _c_char_p, ctypes.POINTER(_handle))
 _signature("fortimas_dd_version", _handle, ctypes.c_char_p, ctypes.c_size_t)
+_signature("fortimas_dd_extend", _handle, _c_char_p)
 _signature("fortimas_node", _handle, _c_char_p, _c_char_p, ctypes.POINTER(ctypes.c_int),
            ctypes.POINTER(ctypes.c_int))
 _signature("fortimas_node_units", _handle, _c_char_p, _c_char_p, ctypes.c_char_p, ctypes.c_size_t)
@@ -110,10 +111,16 @@ def _b(text):
 class DataDictionary:
     """A Data Dictionary release, read from its IDSDef.xml."""
 
-    def __init__(self, path):
+    def __init__(self, path, extensions=()):
         handle = _handle()
         _check(_lib.fortimas_dd_load(_b(os.fspath(path)), ctypes.byref(handle)))
         self._handle = handle
+        for extension in extensions:
+            self.extend(extension)
+
+    def extend(self, path):
+        """Add the nodes of an extension file in IDSDef.xml layout."""
+        _check(_lib.fortimas_dd_extend(self._handle, _b(os.fspath(path))))
 
     def __del__(self):
         if getattr(self, "_handle", None):

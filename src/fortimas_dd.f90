@@ -44,6 +44,7 @@ module fortimas_dd
         type(map_t), private :: lookup
     contains
         procedure :: load => dd_load
+        procedure :: extend => dd_extend
         procedure :: node => dd_node
         procedure :: ids_root => dd_ids_root
         procedure :: ids_names => dd_ids_names
@@ -155,24 +156,46 @@ contains
         end if
     end function add
 
+    !> Add the nodes of the extension `path` to a loaded Data Dictionary.
+    !>
+    !> The extension has the layout of an `IDSDef.xml`. Its `IDS` and `field`
+    !> elements name existing nodes by `name` and `path` and nest the new
+    !> fields where they belong. Existing nodes are kept unchanged.
+    subroutine dd_extend(this, path, status, documentation)
+        class(dd_t), intent(inout) :: this
+        character(len=*), intent(in) :: path
+        type(fortio_status_t), intent(inout) :: status
+        logical, intent(in), optional :: documentation
+
+        if (this%count == 0) then
+            call status%set(FORTIO_EFORMAT, "load a Data Dictionary before extending it")
+            return
+        end if
+        call dd_load(this, path, status, documentation, extend=.true.)
+    end subroutine dd_extend
+
     !> Read the Data Dictionary definition `path` (an `IDSDef.xml`).
-    subroutine dd_load(this, path, status, documentation)
+    subroutine dd_load(this, path, status, documentation, extend)
         class(dd_t), intent(inout) :: this
         character(len=*), intent(in) :: path
         type(fortio_status_t), intent(inout) :: status
         !> Keep the documentation strings (default true).
         logical, intent(in), optional :: documentation
+        logical, intent(in), optional :: extend
         type(xml_reader_t) :: xml
         integer :: event, current, i, k
         integer, allocatable :: roots(:)
-        logical :: keep_doc, in_ids
+        logical :: keep_doc, in_ids, extending
         type(string_t) :: text, data_type, key, attr_name
 
         keep_doc = .true.
         if (present(documentation)) keep_doc = documentation
+        extending = .false.
+        if (present(extend)) extending = extend
         call xml%open_file(path, status)
         if (.not. status%ok()) return
         allocate (roots(0))
+        if (extending) roots = this%roots
         current = 0
         in_ids = .false.
         do
@@ -184,7 +207,25 @@ contains
                 status = xml%status()
                 return
             case (XML_START)
-                if (xml%depth() == 2 .and. xml%is("version")) then
+                if (extending .and. xml%depth() == 2 .and. xml%is("IDS")) then
+                    key = xml%attribute("name")
+                    i = this%lookup%get(key%str())
+                    if (i > 0) then
+                        current = i
+                        in_ids = .true.
+                        cycle
+                    end if
+                else if (extending .and. in_ids .and. xml%is("field")) then
+                    key = this%name(this%ids(current)) // "/" // xml%attribute("path")
+                    i = this%lookup%get(key%str())
+                    if (i > 0) then
+                        current = i
+                        cycle
+                    end if
+                end if
+                if (extending .and. xml%depth() == 2 .and. (xml%is("version") .or. xml%is("cocos"))) then
+                    cycle
+                else if (xml%depth() == 2 .and. xml%is("version")) then
                     event = xml%next()
                     if (event == XML_TEXT) then
                         text = xml%text()
@@ -284,7 +325,7 @@ contains
             end select
         end do
         this%roots = roots
-        if (len(this%version) == 0) then
+        if (len(this%version) == 0 .and. .not. extending) then
             call status%set(FORTIO_EFORMAT, path // " has no Data Dictionary version")
             return
         end if
