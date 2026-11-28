@@ -4,7 +4,7 @@
 !> no array-of-structure indices, as in the Data Dictionary (`profiles_1d/grid/psi`).
 !> Data types of DD 3 (`flt_1d_type`, ...) are mapped to their DD 4 names.
 module fortimas_dd
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int32, int64
     use fortio_status, only: fortio_status_t, FORTIO_EFORMAT, FORTIO_ENOTFOUND
     use fortio_string, only: string_t, string, assignment(=), operator(//), operator(==), &
         operator(/=), len
@@ -18,6 +18,14 @@ module fortimas_dd
         DD_INT = 4, DD_FLT = 5, DD_CPX = 6
     integer, parameter, public :: DD_MAX_RANK = 6
 
+    !> Text attributes kept in one character pool: 61k nodes of DD 4 would otherwise
+    !> carry 26 string descriptors and allocations each.
+    integer, parameter :: F_UNITS = 1, F_DOCUMENTATION = 2, F_ACCESS = 3, F_TIMEBASE = 4, &
+        F_LIFECYCLE = 5, F_INTRODUCED = 6, F_NBC_VERSION = 7, F_NBC_DESCRIPTION = 8, &
+        F_NBC_PREVIOUS_NAME = 9, F_NBC_PREVIOUS_TYPE = 10, F_COCOS_LABEL = 11, &
+        F_COCOS_EXPRESSION = 12, F_ALTERNATIVE = 13, F_IDENTIFIER = 14, F_COORDINATE = 14, &
+        F_SAME_AS = F_COORDINATE + DD_MAX_RANK, NFIELDS = F_SAME_AS + DD_MAX_RANK
+
     type, public :: dd_t
         type(string_t) :: version
         integer :: cocos = 0
@@ -27,17 +35,14 @@ module fortimas_dd
         !> Number of children and position of a node among its siblings (from 1).
         integer, allocatable :: nchildren(:), position(:)
         integer, allocatable :: kind(:), rank(:), maxoccur(:)
-        type(string_t), allocatable :: units(:), documentation(:), access(:), timebase(:)
-        type(string_t), allocatable :: lifecycle(:), introduced(:)
-        !> coordinate(k, i) and same_as(k, i) for dimension k of node i.
-        type(string_t), allocatable :: coordinate(:, :), same_as(:, :)
-        type(string_t), allocatable :: nbc_version(:), nbc_description(:), nbc_previous_name(:)
-        type(string_t), allocatable :: nbc_previous_type(:)
-        type(string_t), allocatable :: cocos_label(:), cocos_expression(:)
-        !> Quantities that may replace this node as coordinate (`;`-separated, DD 4).
-        type(string_t), allocatable :: alternative(:)
-        !> Identifier enumeration file of an identifier structure (`doc_identifier`).
-        type(string_t), allocatable :: identifier(:)
+        !> The text attributes of node i are a record at pool(record(i):): entries of
+        !> field number (1 byte), length (4 bytes) and text, ended by field number 0.
+        character(len=:), allocatable, private :: pool
+        integer(int32), private :: used = 0
+        integer(int32), allocatable, private :: record(:)
+        integer, private :: npending = 0
+        integer, private :: pending_field(NFIELDS)
+        type(string_t), private :: pending_text(NFIELDS)
         !> Index of the root node of every IDS, in file order.
         integer, allocatable :: roots(:)
         integer, allocatable, private :: last_child(:)
@@ -53,6 +58,28 @@ module fortimas_dd
         procedure :: kind_name => dd_kind_name
         procedure, private :: grow
         procedure, private :: add
+        procedure, private :: store
+        procedure, private :: finish
+        procedure, private :: text => dd_text
+        procedure :: units => dd_units
+        procedure :: documentation => dd_documentation
+        procedure :: access => dd_access
+        procedure :: timebase => dd_timebase
+        procedure :: lifecycle => dd_lifecycle
+        procedure :: introduced => dd_introduced
+        !> coordinate(k, i) and same_as(k, i) for dimension k of node i.
+        procedure :: coordinate => dd_coordinate
+        procedure :: same_as => dd_same_as
+        procedure :: nbc_version => dd_nbc_version
+        procedure :: nbc_description => dd_nbc_description
+        procedure :: nbc_previous_name => dd_nbc_previous_name
+        procedure :: nbc_previous_type => dd_nbc_previous_type
+        procedure :: cocos_label => dd_cocos_label
+        procedure :: cocos_expression => dd_cocos_expression
+        !> Quantities that may replace this node as coordinate (`;`-separated, DD 4).
+        procedure :: alternative => dd_alternative
+        !> Identifier enumeration file of an identifier structure (`doc_identifier`).
+        procedure :: identifier => dd_identifier
     end type dd_t
 
     public :: strip_indices
@@ -77,22 +104,8 @@ contains
         call resize_i(this%kind, n)
         call resize_i(this%rank, n)
         call resize_i(this%maxoccur, n)
-        call resize_s(this%units, n)
-        call resize_s(this%documentation, n)
-        call resize_s(this%access, n)
-        call resize_s(this%timebase, n)
-        call resize_s(this%lifecycle, n)
-        call resize_s(this%introduced, n)
-        call resize_s2(this%coordinate, n)
-        call resize_s2(this%same_as, n)
-        call resize_s(this%nbc_version, n)
-        call resize_s(this%nbc_description, n)
-        call resize_s(this%nbc_previous_name, n)
-        call resize_s(this%nbc_previous_type, n)
-        call resize_s(this%cocos_label, n)
-        call resize_s(this%cocos_expression, n)
-        call resize_s(this%alternative, n)
-        call resize_s(this%identifier, n)
+        call resize_i(this%record, n)
+        if (.not. allocated(this%pool)) allocate (character(len=2**20) :: this%pool)
 
     contains
 
@@ -106,15 +119,6 @@ contains
             call move_alloc(b, a)
         end subroutine resize_s
 
-        subroutine resize_s2(a, m)
-            type(string_t), allocatable, intent(inout) :: a(:, :)
-            integer, intent(in) :: m
-            type(string_t), allocatable :: b(:, :)
-
-            allocate (b(DD_MAX_RANK, m))
-            if (allocated(a)) b(:, 1:size(a, 2)) = a
-            call move_alloc(b, a)
-        end subroutine resize_s2
 
         subroutine resize_i(a, m)
             integer, allocatable, intent(inout) :: a(:)
@@ -244,9 +248,10 @@ contains
                     this%name(i) = xml%attribute("name")
                     this%path(i) = ""
                     this%maxoccur(i) = int(int_or(xml%attribute("maxoccur"), 0))
-                    this%lifecycle(i) = xml%attribute("lifecycle_status")
-                    this%access(i) = xml%attribute("type")
-                    if (keep_doc) this%documentation(i) = xml%attribute("documentation")
+                    call this%store(F_LIFECYCLE, i, xml%attribute("lifecycle_status"))
+                    call this%store(F_ACCESS, i, xml%attribute("type"))
+                    if (keep_doc) call this%store(F_DOCUMENTATION, i, xml%attribute("documentation"))
+                    call this%finish(i)
                     roots = [roots, i]
                     call this%lookup%set(this%name(i)%str(), i)
                     current = i
@@ -264,47 +269,51 @@ contains
                         case ("data_type")
                             data_type = xml%attribute_value(k)
                         case ("units")
-                            this%units(i) = xml%attribute_value(k)
+                            call this%store(F_UNITS, i, xml%attribute_value(k))
                         case ("documentation")
-                            if (keep_doc) this%documentation(i) = xml%attribute_value(k)
+                            if (keep_doc) call this%store(F_DOCUMENTATION, i, xml%attribute_value(k))
                         case ("type")
-                            this%access(i) = xml%attribute_value(k)
+                            call this%store(F_ACCESS, i, xml%attribute_value(k))
                         case ("timebasepath")
-                            this%timebase(i) = xml%attribute_value(k)
+                            call this%store(F_TIMEBASE, i, xml%attribute_value(k))
                         case ("lifecycle_status")
-                            this%lifecycle(i) = xml%attribute_value(k)
+                            call this%store(F_LIFECYCLE, i, xml%attribute_value(k))
                         case ("introduced_after_version")
-                            this%introduced(i) = xml%attribute_value(k)
+                            call this%store(F_INTRODUCED, i, xml%attribute_value(k))
                         case ("maxoccur")
                             this%maxoccur(i) = int(int_or(xml%attribute_value(k), 0))
                         case ("coordinate1", "coordinate2", "coordinate3", "coordinate4", &
                               "coordinate5", "coordinate6")
                             text = attr_name%slice(11, 11)
-                            this%coordinate(int(text%to_int()), i) = xml%attribute_value(k)
+                            call this%store(F_COORDINATE + int(text%to_int()), i, xml%attribute_value(k))
                         case ("coordinate1_same_as", "coordinate2_same_as", "coordinate3_same_as", &
                               "coordinate4_same_as", "coordinate5_same_as", "coordinate6_same_as")
                             text = attr_name%slice(11, 11)
-                            this%same_as(int(text%to_int()), i) = xml%attribute_value(k)
+                            call this%store(F_SAME_AS + int(text%to_int()), i, xml%attribute_value(k))
                         case ("change_nbc_version")
-                            this%nbc_version(i) = xml%attribute_value(k)
+                            call this%store(F_NBC_VERSION, i, xml%attribute_value(k))
                         case ("change_nbc_description")
-                            this%nbc_description(i) = xml%attribute_value(k)
+                            call this%store(F_NBC_DESCRIPTION, i, xml%attribute_value(k))
                         case ("change_nbc_previous_name")
-                            this%nbc_previous_name(i) = xml%attribute_value(k)
+                            call this%store(F_NBC_PREVIOUS_NAME, i, xml%attribute_value(k))
                         case ("change_nbc_previous_type")
-                            this%nbc_previous_type(i) = xml%attribute_value(k)
+                            call this%store(F_NBC_PREVIOUS_TYPE, i, xml%attribute_value(k))
                         case ("cocos_label_transformation")
-                            this%cocos_label(i) = xml%attribute_value(k)
+                            call this%store(F_COCOS_LABEL, i, xml%attribute_value(k))
                         case ("cocos_transformation_expression")
-                            this%cocos_expression(i) = xml%attribute_value(k)
+                            call this%store(F_COCOS_EXPRESSION, i, xml%attribute_value(k))
                         case ("alternative_coordinate1")
-                            this%alternative(i) = xml%attribute_value(k)
+                            call this%store(F_ALTERNATIVE, i, xml%attribute_value(k))
                         case ("doc_identifier")
-                            this%identifier(i) = xml%attribute_value(k)
+                            call this%store(F_IDENTIFIER, i, xml%attribute_value(k))
                         end select
                     end do
                     ! DD 3 inherits units by name, as IMAS-Python resolves them
-                    if (this%units(i) == "as_parent") this%units(i) = this%units(current)
+                    do k = 1, this%npending
+                        if (this%pending_field(k) == F_UNITS .and. this%pending_text(k) == "as_parent") &
+                            this%pending_text(k) = this%units(current)
+                    end do
+                    call this%finish(i)
                     call classify(data_type, this%kind(i), this%rank(i))
                     if (this%kind(i) < 0) then
                         call status%set(FORTIO_EFORMAT, "unknown data_type " // data_type%str() &
@@ -325,6 +334,7 @@ contains
             end select
         end do
         this%roots = roots
+        this%pool = this%pool(1:this%used)
         if (len(this%version) == 0 .and. .not. extending) then
             call status%set(FORTIO_EFORMAT, path // " has no Data Dictionary version")
             return
@@ -508,5 +518,196 @@ contains
             t = base(this%kind(i)) // "_" // string(this%rank(i)) // "D"
         end select
     end function dd_kind_name
+
+    !> Keep text attribute f of the node being read until `finish`.
+    subroutine store(this, f, i, value)
+        class(dd_t), intent(inout) :: this
+        integer, intent(in) :: f, i
+        type(string_t), intent(in) :: value
+
+        if (len(value) == 0 .or. i < 1) return
+        this%npending = this%npending + 1
+        this%pending_field(this%npending) = f
+        this%pending_text(this%npending) = value
+    end subroutine store
+
+    !> Write the kept attributes as the record of node i.
+    subroutine finish(this, i)
+        class(dd_t), intent(inout) :: this
+        integer, intent(in) :: i
+        character(len=:), allocatable :: bigger
+        integer :: k, n, need
+
+        this%record(i) = 0
+        if (this%npending == 0) return
+        need = 1
+        do k = 1, this%npending
+            need = need + 5 + len(this%pending_text(k))
+        end do
+        if (this%used + need > len(this%pool)) then
+            allocate (character(len=2 * max(len(this%pool), need)) :: bigger)
+            bigger(1:this%used) = this%pool(1:this%used)
+            call move_alloc(bigger, this%pool)
+        end if
+        this%record(i) = this%used + 1
+        do k = 1, this%npending
+            n = len(this%pending_text(k))
+            this%pool(this%used + 1:this%used + 5) = achar(this%pending_field(k)) // transfer(int(n, int32), "1234")
+            this%pool(this%used + 6:this%used + 5 + n) = this%pending_text(k)%str()
+            this%used = this%used + 5 + n
+        end do
+        this%pool(this%used + 1:this%used + 1) = achar(0)
+        this%used = this%used + 1
+        this%npending = 0
+    end subroutine finish
+
+    function dd_text(this, f, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: f, i
+        type(string_t) :: s
+        integer :: p, id, n
+
+        s = ""
+        p = this%record(i)
+        if (p == 0) return
+        do
+            id = iachar(this%pool(p:p))
+            if (id == 0) return
+            n = transfer(this%pool(p + 1:p + 4), 0_int32)
+            if (id == f) then
+                s = this%pool(p + 5:p + 4 + n)
+                return
+            end if
+            p = p + 5 + n
+        end do
+    end function dd_text
+
+    function dd_units(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_UNITS, i)
+    end function dd_units
+
+    function dd_documentation(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_DOCUMENTATION, i)
+    end function dd_documentation
+
+    function dd_access(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_ACCESS, i)
+    end function dd_access
+
+    function dd_timebase(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_TIMEBASE, i)
+    end function dd_timebase
+
+    function dd_lifecycle(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_LIFECYCLE, i)
+    end function dd_lifecycle
+
+    function dd_introduced(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_INTRODUCED, i)
+    end function dd_introduced
+
+    function dd_nbc_version(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_NBC_VERSION, i)
+    end function dd_nbc_version
+
+    function dd_nbc_description(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_NBC_DESCRIPTION, i)
+    end function dd_nbc_description
+
+    function dd_nbc_previous_name(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_NBC_PREVIOUS_NAME, i)
+    end function dd_nbc_previous_name
+
+    function dd_nbc_previous_type(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_NBC_PREVIOUS_TYPE, i)
+    end function dd_nbc_previous_type
+
+    function dd_cocos_label(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_COCOS_LABEL, i)
+    end function dd_cocos_label
+
+    function dd_cocos_expression(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_COCOS_EXPRESSION, i)
+    end function dd_cocos_expression
+
+    function dd_alternative(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_ALTERNATIVE, i)
+    end function dd_alternative
+
+    function dd_identifier(this, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: i
+        type(string_t) :: s
+
+        s = this%text(F_IDENTIFIER, i)
+    end function dd_identifier
+
+    function dd_coordinate(this, k, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: k, i
+        type(string_t) :: s
+
+        s = this%text(F_COORDINATE + k, i)
+    end function dd_coordinate
+
+    function dd_same_as(this, k, i) result(s)
+        class(dd_t), intent(in) :: this
+        integer, intent(in) :: k, i
+        type(string_t) :: s
+
+        s = this%text(F_SAME_AS + k, i)
+    end function dd_same_as
 
 end module fortimas_dd

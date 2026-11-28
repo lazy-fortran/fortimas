@@ -232,6 +232,7 @@ contains
         integer(c_size_t), value :: capacity
         type(dd_box_t), pointer :: box
         integer :: i
+        type(string_t) :: units
 
         box => dd_of(dd)
         i = box%dd%node(from_c(ids), from_c(path))
@@ -239,7 +240,8 @@ contains
             fortimas_node_units = fail(FORTIO_ENOTFOUND, from_c(ids) // "/" // from_c(path) // " not found")
             return
         end if
-        fortimas_node_units = to_c(box%dd%units(i)%str(), buffer, capacity)
+        units = box%dd%units(i)
+        fortimas_node_units = to_c(units%str(), buffer, capacity)
     end function fortimas_node_units
 
     ! ------------------------------------------------------------------ IDSs

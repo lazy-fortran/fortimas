@@ -226,6 +226,7 @@ contains
             integer, allocatable :: refs(:), same(:)
             type(string_t) :: path, name, coord_path, label
             type(string_t), allocatable :: coordinates(:), alt_parts(:)
+            type(string_t) :: alternative
             logical :: is_time
 
             path = dd%path(node)
@@ -274,8 +275,9 @@ contains
                     call set_coordinates(name, coordinates)
                 end if
             end do
-            if (len(dd%alternative(node)) > 0) then
-                alt_parts = dd%alternative(node)%split(";")
+            alternative = dd%alternative(node)
+            if (len(alternative) > 0) then
+                alt_parts = alternative%split(";")
                 do j = 1, size(alt_parts)
                     label = alt_parts(j)%strip()
                     main = dd%node(ids, label%str())
@@ -419,7 +421,7 @@ contains
         type(string_t), allocatable :: dim_names(:), dims(:), coords(:), keep(:)
         integer(int64), allocatable :: sizes(:), full(:), shapes(:), dsize(:)
         integer :: nfilled, k, j, node, ndim, naos, ht, i
-        type(string_t) :: group, var, attr
+        type(string_t) :: group, var, attr, text
         type(dd_t), pointer :: dd
         logical :: homogeneous, sparse, complex_done
         integer(int32) :: ht_value
@@ -498,8 +500,10 @@ contains
                 call write_values(k, dims)
             end if
             if (.not. status%ok()) return
-            call h5%attribute(var%str(), "documentation", dd%documentation(node)%str(), status)
-            if (dd%units(node)%length() > 0) call h5%attribute(var%str(), "units", dd%units(node)%str(), status)
+            text = dd%documentation(node)
+            call h5%attribute(var%str(), "documentation", text%str(), status)
+            text = dd%units(node)
+            if (text%length() > 0) call h5%attribute(var%str(), "units", text%str(), status)
             keep = [string_t ::]
             attr = dotted(dd%path(node))
             do i = 1, 2
