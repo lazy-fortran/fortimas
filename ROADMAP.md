@@ -35,6 +35,6 @@ without the IMAS Access Layer and without any library besides fortio.
 | 8 | fortimas | DD conversion in both directions: renames, moves, type changes, COCOS sign changes | IMAS-Python `convert_ids` on the same input |
 | 9 | fortimas | C API, `fortimas.h`, C example and C tests | C test programs |
 | 10 | fortimas | Python package on `ctypes` | pytest, comparison with IMAS-Python |
-| 11 | rmp_torque, libneo | MARS-F -> `mhd_linear` in rmp_torque (`mars_to_imas`, on its MARS readers); IMAS -> Boozer field and profiles in libneo; CHEASE files <-> IMAS, IMAS -> PENTRC, IMAS -> NTVTOK | TC24 MARS-F field: Boozer files and torque equal to the direct path |
+| 11 | rmp_torque, libneo | rmp_torque: MARS-F -> `mhd_linear` and `equilibrium` (`mars_to_imas`), IMAS -> Boozer delta\|B\| (`imas_to_boozer`), with the displacement vector of `dd/extensions` until [DD discussion 318](https://github.com/iterorganization/IMAS-Data-Dictionary/discussions/318) is settled. libneo: Fortran IMAS reader for the NTV codes after that; CHEASE files <-> IMAS, IMAS -> PENTRC, IMAS -> NTVTOK | TC24 MARS-F field: Boozer files and torque equal to the direct path |
 | 12 | NEO-RT, NEO-2, MILCA | IMAS input via libneo, torque to `core_sources` | TC24 torque tables unchanged |
 | 13 | Julia GPEC (upstream) | `KineticForces` from `mhd_linear`, response field written to `mhd_linear` | GPEC harness |
