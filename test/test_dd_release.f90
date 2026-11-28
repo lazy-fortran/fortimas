@@ -33,7 +33,7 @@ contains
         type(string_t), intent(in) :: xml, dump
         type(dd_t) :: dd
         type(fortio_status_t) :: st
-        integer :: unit, i
+        integer :: unit, i, k
         integer(8) :: c0, c1, rate
 
         call system_clock(c0, rate)
@@ -49,7 +49,7 @@ contains
                 call put(unit, "IDS " // dd%name(i))
             else
                 call put(unit, dd%full_path(i) // " " // dd%kind_name(i) // " [" // dd%units(i) // "] [" &
-                    // trimmed(join(dd%coordinate(:, i), " ")) // "] [" // dd%cocos_label(i) // "] [" &
+                    // trimmed(join([(dd%coordinate(k, i), k = 1, DD_MAX_RANK)], " ")) // "] [" // dd%cocos_label(i) // "] [" &
                     // dd%nbc_previous_name(i) // "]")
             end if
         end do

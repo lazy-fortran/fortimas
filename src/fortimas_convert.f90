@@ -466,7 +466,7 @@ contains
                      min(old%rank(o), new%rank(n)) == 0 .and. max(old%rank(o), new%rank(n)) == 1) then
                 handler = TC_0D_1D
             else if (old%kind(o) == DD_INT .and. old%rank(o) == 1 .and. &
-                     new%identifier(n)%length() > 0) then
+                     new%identifier(n) /= "") then
                 handler = TC_IDENTIFIER
             else if (old%rank(o) == 0 .and. new%rank(n) == 0 .and. &
                      ((old%kind(o) == DD_FLT .and. new%kind(n) == DD_INT) .or. &
