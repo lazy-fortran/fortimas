@@ -11,6 +11,9 @@ IMAS-Python fills the IDS with random data consistent with its coordinates, then
 2. fortimas writes the same content, IMAS-Core reads it: `idsdiff` must find no
    difference apart from `ids_properties/version_put`, which names the writer.
 
+Finally IMAS-Core appends a time slice (`put_slice`) to an entry that fortimas
+wrote, and both read the extended entry back.
+
 IMAS-Python and imas-core run from FORTIMAS_IMAS_PYTHON. Without it the test is
 skipped (exit code 77).
 """
@@ -143,7 +146,40 @@ def main():
                 failed += 1
                 print(f"{version} {name}: {len(bad)} differences, first {bad[:3]}")
         print(f"{version}: {checked} IDSs exchanged")
+        bad = append_slice(dd, os.path.join(outdir, f"slice-{version}"))
+        if bad:
+            failed += 1
+            print(f"{version} put_slice on a fortimas entry: {bad}")
     sys.exit(1 if failed else 0)
+
+
+def append_slice(dd, directory):
+    """IMAS-Core put_slice extends the datasets of a fortimas entry."""
+    cp = fortimas.IDS(dd, "core_profiles")
+    cp["ids_properties/homogeneous_time"] = 1
+    cp["time"] = [0.0]
+    cp["profiles_1d(1)/time"] = 0.0
+    cp["profiles_1d(1)/grid/rho_tor_norm"] = np.linspace(0.0, 1.0, 5)
+    fortimas.write_al(fresh(directory), [cp])
+    with imas.DBEntry(f"imas:hdf5?path={directory}", "a", dd_version=dd.version) as db:
+        ids = db.get("core_profiles")
+        ids.time = [1.0]
+        ids.profiles_1d[0].time = 1.0
+        ids.profiles_1d[0].grid.rho_tor_norm = np.linspace(0.0, 1.0, 7)
+        db.put_slice(ids)
+    with imas.DBEntry(f"imas:hdf5?path={directory}", "r", dd_version=dd.version) as db:
+        ids = db.get("core_profiles")
+    bad = []
+    if list(ids.time) != [0.0, 1.0]:
+        bad.append(f"IMAS-Core time {list(ids.time)}")
+    if [len(p.grid.rho_tor_norm) for p in ids.profiles_1d] != [5, 7]:
+        bad.append("IMAS-Core profiles_1d sizes")
+    back = fortimas.read_al(directory, dd, "core_profiles")
+    if list(back["time"]) != [0.0, 1.0] or back.count("profiles_1d") != 2:
+        bad.append("fortimas read of the extended entry")
+    elif not np.array_equal(back["profiles_1d(2)/grid/rho_tor_norm"], np.linspace(0.0, 1.0, 7)):
+        bad.append("fortimas values of the appended slice")
+    return bad
 
 
 if __name__ == "__main__":
