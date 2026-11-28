@@ -7,12 +7,12 @@
 !> ids_properties/source, magnetics, equilibrium boundary to contour_tree).
 module fortimas_convert
     use, intrinsic :: iso_fortran_env, only: int32, int64, real64
-    use fortio_status, only: fortio_status_t, FORTIO_ENOTSUP, FORTIO_EFORMAT
+    use fortio_status, only: fortio_status_t, FORTIO_EFORMAT
     use fortio_string, only: string_t, string, join, assignment(=), operator(//), &
         operator(==), operator(/=)
     use fortio_xml, only: xml_reader_t, XML_START, XML_TEXT, XML_EOF, XML_ERROR
     use fortimas_map, only: map_t
-    use fortimas_dd, only: dd_t, DD_IDS, DD_STRUCTURE, DD_AOS, DD_STR, DD_INT, DD_FLT, DD_CPX
+    use fortimas_dd, only: dd_t, strip_indices, DD_IDS, DD_STRUCTURE, DD_AOS, DD_STR, DD_INT, DD_FLT, DD_CPX
     use fortimas_ids, only: ids_t, ids_node_t, leaf_t
     implicit none
     private
@@ -678,6 +678,10 @@ contains
         type(path_map_t) :: o2n, n2o
         integer :: vs(3), vt(3)
         logical :: down
+        !> pulse_schedule from DD < 3.40 with heterogeneous time: every top-level
+        !> structure gets one time base, `timebase`, while `resampling` is set.
+        logical :: pulse_schedule_3to4, resampling
+        real(real64), allocatable :: timebase(:)
         integer(int32) :: ht
         !> Indexed source path of the structure whose child is being converted.
         character(len=:), allocatable :: current_source
@@ -692,13 +696,12 @@ contains
         if (source%name == "pulse_schedule" .and. compare(vs, [3, 40, 0]) < 0 .and. &
             compare(vt, [3, 40, 0]) >= 0) then
             call source%get_scalar("ids_properties/homogeneous_time", ht, status)
-            if (status%ok() .and. ht == 0) then
-                call status%set(FORTIO_ENOTSUP, "pulse_schedule with heterogeneous time " // &
-                    "from DD before 3.40 is not converted")
-                return
-            end if
+            pulse_schedule_3to4 = status%ok() .and. ht == 0
             call status%clear()
+        else
+            pulse_schedule_3to4 = .false.
         end if
+        resampling = .false.
         down = compare(vs, vt) > 0
         if (down) then
             call build_maps(target%dd, source%dd, source%name%str(), o2n, n2o, bridge)
@@ -860,6 +863,22 @@ contains
                         cycle
                     end select
                 end if
+                if (pulse_schedule_3to4 .and. len(sprefix) == 0) then
+                    resampling = .false.
+                    select case (name)
+                    case ("ids_properties", "code", "time", "event")
+                    case default
+                        ! IMAS-Python `_pulse_schedule_3to4`: the union of all time bases
+                        if (allocated(timebase)) deallocate (timebase)
+                        allocate (timebase(0))
+                        call collect_times(item)
+                        timebase = unique_sorted(timebase)
+                        call target%put_flat(cat(tpath, "time"), [int(size(timebase), int64)], status, &
+                            reals=timebase)
+                        if (.not. status%ok()) return
+                        resampling = .true.
+                    end select
+                end if
                 if (as_item) then
                     call copy_structure(item%items(1), cat(sprefix, name) // "(1)", tpath, tdd_child, m)
                 else if (source%dd%kind(item%dd) == DD_AOS) then
@@ -872,6 +891,8 @@ contains
                     end do
                 else if (source%dd%kind(item%dd) == DD_STRUCTURE) then
                     call copy_structure(item, cat(sprefix, name), tpath, tdd_child, m)
+                else if (resampling .and. on_time(item)) then
+                    call put_resampled(item, cat(sprefix, name), tpath)
                 else
                     call put_leaf(tpath, item%leaf)
                 end if
@@ -879,8 +900,127 @@ contains
                 if (e > 0) then
                     if (m%post(e) > 0) call post_process(m%post(e), tpath)
                 end if
+                if (len(sprefix) == 0 .and. allocated(timebase)) then
+                    deallocate (timebase)
+                    resampling = .false.
+                end if
             end do
         end subroutine copy_structure
+
+        !> Append the values of every `time` leaf below `n` to `timebase`.
+        recursive subroutine collect_times(n)
+            type(ids_node_t), intent(in) :: n
+            integer :: i
+
+            if (allocated(n%leaf)) then
+                if (source%dd%name(n%dd) == "time" .and. allocated(n%leaf%reals)) &
+                    timebase = [timebase, n%leaf%reals]
+                return
+            end if
+            if (allocated(n%items)) then
+                do i = 1, size(n%items)
+                    call collect_times(n%items(i))
+                end do
+            end if
+            if (allocated(n%fields)) then
+                do i = 1, size(n%fields)
+                    if (n%fields(i)%dd > 0) call collect_times(n%fields(i))
+                end do
+            end if
+        end subroutine collect_times
+
+        pure function unique_sorted(x) result(u)
+            real(real64), intent(in) :: x(:)
+            real(real64), allocatable :: u(:), s(:)
+            real(real64) :: v
+            integer :: i, j
+
+            s = x
+            do i = 2, size(s)
+                v = s(i)
+                j = i - 1
+                do while (j >= 1)
+                    if (s(j) <= v) exit
+                    s(j + 1) = s(j)
+                    j = j - 1
+                end do
+                s(j + 1) = v
+            end do
+            allocate (u(0))
+            do i = 1, size(s)
+                if (i > 1) then
+                    if (s(i) == s(i - 1)) cycle
+                end if
+                u = [u, s(i)]
+            end do
+        end function unique_sorted
+
+        !> A real or integer 1-D leaf whose coordinate is a time base.
+        logical function on_time(item)
+            type(ids_node_t), intent(in) :: item
+            type(string_t) :: c
+
+            on_time = .false.
+            if (source%dd%rank(item%dd) /= 1) return
+            if (.not. (allocated(item%leaf%reals) .or. allocated(item%leaf%ints))) return
+            c = source%dd%coordinate(1, item%dd)
+            on_time = c == "time" .or. c%ends_with("/time")
+        end function on_time
+
+        !> IMAS-Python `_pulse_schedule_resample_callback`: linear interpolation onto
+        !> `timebase` (integers take the previous value), constant beyond the ends.
+        subroutine put_resampled(item, spath, tpath)
+            type(ids_node_t), intent(in) :: item
+            character(len=*), intent(in) :: spath, tpath
+            type(ids_node_t), pointer :: tnode
+            type(string_t) :: c
+            real(real64), allocatable :: t(:), y(:), out(:)
+            integer :: i, j, n
+
+            c = source%dd%coordinate(1, item%dd)
+            tnode => source%leaf(locate(spath, txt(strip_indices(c%str()))))
+            n = size(item%leaf%shape)
+            if (allocated(item%leaf%reals)) then
+                y = item%leaf%reals
+            else
+                y = real(item%leaf%ints, real64)
+            end if
+            if (.not. associated(tnode)) then
+                call status%set(FORTIO_EFORMAT, spath // " has no time base " // c%str())
+                return
+            end if
+            t = tnode%leaf%reals
+            if (size(t) /= size(y)) then
+                call status%set(FORTIO_EFORMAT, spath // " has a different size than its time base")
+                return
+            end if
+            if (n /= 1 .or. size(y) == 0) return
+            allocate (out(size(timebase)))
+            do i = 1, size(timebase)
+                if (timebase(i) <= t(1)) then
+                    out(i) = y(1)
+                else if (timebase(i) >= t(size(t))) then
+                    out(i) = y(size(y))
+                else
+                    j = 1
+                    do while (t(j + 1) <= timebase(i))
+                        j = j + 1
+                    end do
+                    if (allocated(item%leaf%ints)) then
+                        out(i) = y(j)
+                    else if (t(j) == timebase(i)) then
+                        out(i) = y(j)
+                    else
+                        out(i) = y(j) + (y(j + 1) - y(j)) * (timebase(i) - t(j)) / (t(j + 1) - t(j))
+                    end if
+                end if
+            end do
+            if (allocated(item%leaf%ints)) then
+                call target%put_flat(tpath, [int(size(out), int64)], status, ints=int(out, int32))
+            else
+                call target%put_flat(tpath, [int(size(out), int64)], status, reals=out)
+            end if
+        end subroutine put_resampled
 
         !> Resize the target array of structures to `n` empty elements, as IMAS-Python's
         !> `resize` without `keep` does.
