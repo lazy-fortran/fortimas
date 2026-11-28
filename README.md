@@ -32,8 +32,9 @@ The entry contains `master.h5` with one external link per IDS, and one file
 are tensorized over arrays of structures and named `a[]&b&c`, with `_SHAPE` and
 `&AOS_SHAPE` datasets. From C the calls are `fortimas_al_write` and
 `fortimas_al_read`, and from Python `fortimas.write_al` and `fortimas.read_al`.
-Datasets are written with fixed extents, so IMAS-Core can read such an entry but
-cannot append time slices to it.
+Datasets of rank 1 and more have unlimited maximum dimensions and a version 2
+B-tree chunk index, as IMAS-Core writes them, so IMAS-Core's `put_slice` can append
+time slices to an entry that fortimas wrote.
 
 ## Data Dictionary versions
 

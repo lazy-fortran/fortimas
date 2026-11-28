@@ -196,6 +196,8 @@ contains
         nfilled = 0
         call collect(ids%root, [integer ::])
         call h5%set_deflate(1)
+        ! unlimited dimensions as IMAS-Core writes them, so that its put_slice can append
+        call h5%set_extendible(.true.)
         do k = 1, nfilled
             if (dd%kind(filled(k)%dd) == DD_AOS) then
                 call write_aos_shape(filled(k))
@@ -378,7 +380,9 @@ contains
                 call h5%write(path, z, status, dims=dims, members=[character(len=9) :: "real", "imaginary"])
             case (DD_STR)
                 call h5%set_deflate(0)
+                call h5%set_extendible(.false.)
                 call h5%write(path, sv, status, dims=dims)
+                call h5%set_extendible(.true.)
             end select
             call h5%set_deflate(1)
             if (.not. status%ok()) return
