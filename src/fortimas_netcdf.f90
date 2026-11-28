@@ -763,7 +763,7 @@ contains
                     end do
                 end associate
             end do
-            call h5%set_deflate(1)
+            call h5%set_deflate(1, shuffle=.true.)
             select case (kind)
             case (DD_FLT)
                 call h5%write(var%str(), r, status, dims=total)
