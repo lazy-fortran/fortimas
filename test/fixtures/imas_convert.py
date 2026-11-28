@@ -9,7 +9,7 @@ converts it with `imas.convert_ids`. fortimas converts the same content with
 `fortimas.convert`. Every value, every array-of-structures size and the set of
 filled leaves must agree.
 
-The Data Dictionaries come from FORTIMAS_DD_DIR (3.41.0, 3.42.2, 4.1.1 and the
+The Data Dictionaries come from FORTIMAS_DD_DIR (3.39.0, 3.41.0, 3.42.2, 4.1.1 and the
 identifiers directory, see tools/fetch-dd). IMAS-Python runs from
 FORTIMAS_IMAS_PYTHON. Without either the test is skipped (exit code 77).
 """
@@ -100,7 +100,7 @@ def main():
         sys.exit(77)
     logging.getLogger("imas").setLevel(logging.ERROR)
     dd = {v: fortimas.DataDictionary(os.path.join(directory, v + ".xml"))
-          for v in ("3.41.0", "3.42.2", "4.1.1")}
+          for v in ("3.39.0", "3.41.0", "3.42.2", "4.1.1")}
     factory = {v: imas.IDSFactory(v) for v in ("3.42.2", "4.1.1")}
     identifiers = os.path.join(directory, "identifiers")
     seed = int(os.environ.get("FORTIMAS_TEST_SEED", "1"))
@@ -140,7 +140,33 @@ def main():
     if bad:
         failed += 1
         print(f"equilibrium without psi_boundary: {bad}")
+    bad = pulse_schedule_3to4(dd, identifiers)
+    if bad:
+        failed += 1
+        print(f"pulse_schedule 3.39.0 -> 4.1.1 with heterogeneous time: {bad}")
     sys.exit(1 if failed else 0)
+
+
+def pulse_schedule_3to4(dd, identifiers):
+    """DD < 3.40 pulse_schedule with its own time base per signal, resampled to one per structure."""
+    ps = imas.IDSFactory("3.39.0").new("pulse_schedule")
+    ps.ids_properties.homogeneous_time = 0
+    ps.flux_control.i_plasma.reference.time = [0.0, 1.0, 2.0]
+    ps.flux_control.i_plasma.reference.data = [1.0, 2.0, 4.0]
+    ps.flux_control.loop_voltage.reference.time = [0.5, 3.0]
+    ps.flux_control.loop_voltage.reference.data = [5.0, 6.0]
+    ps.ec.mode.time = [0.0, 2.5]
+    ps.ec.mode.data = [1, 2]
+    ps.ec.launcher.resize(2)
+    for k, launcher in enumerate(ps.ec.launcher):
+        launcher.power.reference.time = [0.25 * k, 1.5, 4.0]
+        launcher.power.reference.data = [1e6, 2e6 + k, 0.0]
+    ps.event.resize(1)
+    ps.event[0].time_stamp = 1.25
+    ref = imas.convert_ids(ps, "4.1.1")
+    got = fortimas.convert(to_fortimas(ps, dd["3.39.0"]), dd["4.1.1"], bridge=dd["3.41.0"],
+                           identifier_dir=identifiers)
+    return differences(ref, got)
 
 
 if __name__ == "__main__":

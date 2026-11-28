@@ -44,6 +44,10 @@ another DD version with the rules of IMAS-Python's `convert_ids`:
 - nodes missing in the target are dropped
 - from DD 3 to 4, the COCOS 11 to 17 sign change of psi-like quantities
 - the special migrations, for example the equilibrium boundary to `contour_tree`
+- from DD before 3.40 to 3.40 and later, a `pulse_schedule` with heterogeneous
+  time gets one time base per top-level structure, the union of its time
+  bases, with every signal interpolated onto it (integers take the previous
+  value)
 
 `bridge` is DD 3.41.0, which the conversion from DD 3.42 to 4 needs.
 `identifier_dir` is the `identifiers` directory of the DD release, which supplies
