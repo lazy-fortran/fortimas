@@ -44,17 +44,25 @@ if(FORTIMAS_BUILD_TESTING)
         add_executable(test_${name} test/test_${name}.f90)
         target_link_libraries(test_${name} PRIVATE fortimas fortio)
         add_test(NAME ${name} COMMAND test_${name} WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-        set_tests_properties(${name} PROPERTIES ENVIRONMENT "${test_env}")
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT "${test_env}" SKIP_RETURN_CODE 77)
     endforeach()
     add_executable(test_capi test/c/test_capi.c)
     target_link_libraries(test_capi PRIVATE fortimas)
     add_test(NAME capi COMMAND test_capi WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-    set_tests_properties(capi PROPERTIES ENVIRONMENT "${test_env}")
+    set_tests_properties(capi PROPERTIES ENVIRONMENT "${test_env}" SKIP_RETURN_CODE 77)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         add_test(NAME python COMMAND Python3::Interpreter
             "${CMAKE_CURRENT_SOURCE_DIR}/python/tests/test_fortimas.py")
         set_tests_properties(python PROPERTIES ENVIRONMENT
-            "${test_env};FORTIMAS_LIBRARY=$<TARGET_FILE:fortimas>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/python")
+            "${test_env};FORTIMAS_LIBRARY=$<TARGET_FILE:fortimas>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/python"
+            SKIP_RETURN_CODE 77)
+        # IMAS-Python as an oracle, from the interpreter in FORTIMAS_IMAS_PYTHON
+        add_test(NAME imas_interop COMMAND Python3::Interpreter
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/imas_interop.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/build/imas-interop")
+        set_tests_properties(imas_interop PROPERTIES ENVIRONMENT
+            "${test_env};FORTIMAS_IMAS_PYTHON=$ENV{FORTIMAS_IMAS_PYTHON};FORTIMAS_LIBRARY=$<TARGET_FILE:fortimas>;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/python"
+            SKIP_RETURN_CODE 77 LABELS slow)
     endif()
 endif()

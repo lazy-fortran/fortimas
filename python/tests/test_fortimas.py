@@ -14,7 +14,7 @@ def main():
     directory = os.environ.get("FORTIMAS_DD_DIR")
     if not directory:
         print("FORTIMAS_DD_DIR not set, Python bindings not checked")
-        return
+        sys.exit(77)
     dd = fortimas.DataDictionary(Path(directory) / "4.1.1.xml")
     assert dd.version == "4.1.1"
     assert dd.node("core_profiles", "profiles_1d(3)/grid/psi") == (fortimas.FLT, 1)

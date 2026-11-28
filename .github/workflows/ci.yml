@@ -117,6 +117,12 @@ jobs:
       - name: Data Dictionaries
         if: steps.stale.outputs.skip != '1'
         run: echo "FORTIMAS_DD_DIR=$(tools/fetch-dd "$RUNNER_TEMP/dd")" >> "$GITHUB_ENV"
+      - name: IMAS-Python oracle
+        if: steps.stale.outputs.skip != '1'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/imas"
+          "$RUNNER_TEMP/imas/bin/pip" install -q "imas-python[netcdf]==2.3.1"
+          echo "FORTIMAS_IMAS_PYTHON=$RUNNER_TEMP/imas/bin/python" >> "$GITHUB_ENV"
       - name: Check
         if: steps.stale.outputs.skip != '1'
         run: |

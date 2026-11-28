@@ -21,6 +21,8 @@ module fortimas_netcdf
     real(real64), parameter :: FILL_FLT = 9.969209968386869e36_real64
     integer(int32), parameter :: FILL_INT = -2147483647_int32
     character(len=*), parameter :: COMPLEX_TYPE = "/_PFNC_DOUBLE_COMPLEX_TYPE"
+    character(len=*), parameter :: NON_COORD = "_nc4_non_coord_"
+    character(len=*), parameter :: DIM_ONLY = "This is a netCDF dimension but not a netCDF variable."
     character(len=*), parameter :: SUFFIX = "ijklmn"
 
     type :: names_t
@@ -444,7 +446,7 @@ contains
         allocate (filled(64), dim_names(0), sizes(0), later_paths(0), later_dims(0))
         nfilled = 0
         call collect(ids%root, [integer ::])
-        call order_by_dd(filled(1:nfilled), meta)
+        call order_by_dd(filled(1:nfilled))
         ! dimension sizes: the largest extent over all instances
         do k = 1, nfilled
             node = filled(k)%dd
@@ -464,9 +466,9 @@ contains
         complex_done = .false.
         do k = 1, nfilled
             node = filled(k)%dd
-            var = group // "/" // dotted(dd%path(node))
             ndim = dd%rank(node)
             dims = meta%dimensions(node, homogeneous)
+            var = group // "/" // dataset_name(node, dims)
             naos = size(dims) - ndim
             if (dd%kind(node) == DD_AOS) naos = size(dims) - 1
             ! shapes and sparsity
@@ -556,7 +558,7 @@ contains
             if (dd%kind(node) == DD_STRUCTURE .or. dd%kind(node) == DD_AOS) cycle
             dims = meta%dimensions(node, homogeneous)
             if (size(dims) == 0) cycle
-            call attach(group // "/" // dotted(dd%path(node)), dims)
+            call attach(group // "/" // dataset_name(node, dims), dims)
             if (.not. status%ok()) return
         end do
         do k = 1, size(later_paths)
@@ -565,6 +567,21 @@ contains
         end do
 
     contains
+
+        !> netCDF-4 stores a variable that shares its name with a dimension without being
+        !> that dimension's coordinate variable under a prefixed name.
+        function dataset_name(node, dims) result(h5name)
+            integer, intent(in) :: node
+            type(string_t), intent(in) :: dims(:)
+            type(string_t) :: h5name
+
+            h5name = dotted(dd%path(node))
+            if (dim_size%get(h5name%str()) == 0) return
+            if (size(dims) == 1) then
+                if (dims(1) == h5name) return
+            end if
+            h5name = NON_COORD // h5name
+        end function dataset_name
 
         recursive subroutine collect(n, index)
             type(ids_node_t), intent(in), target :: n
@@ -826,8 +843,8 @@ contains
         real(real64), allocatable :: r(:)
         complex(real64), allocatable :: z(:)
         type(h5_type_t) :: t
-        integer :: k, node, ndim, naos, j, i
-        integer, allocatable :: indices(:, :)
+        integer :: k, kk, node, ndim, naos, j, i
+        integer, allocatable :: indices(:, :), nodes(:), perm(:)
         integer(int64), allocatable :: pos(:)
         type(dd_t), pointer :: dd
         logical :: homogeneous, sparse
@@ -845,21 +862,34 @@ contains
         end if
         call h5%children(group%str(), names, status)
         if (.not. status%ok()) return
-        call sort(names)
         call meta%build(dd, ids%name%str())
         homogeneous = .false.
+        allocate (nodes(size(names)))
+        nodes = 0
         do k = 1, size(names)
             if (names(k) == "ids_properties.homogeneous_time") then
                 call h5%read(group%str() // "/" // names(k)%str(), iv, status)
                 if (status%ok() .and. size(iv) > 0) homogeneous = iv(1) == 1
             end if
-        end do
-        do k = 1, size(names)
             if (names(k)%ends_with(":shape")) cycle
-            node = dd%node(ids%name%str(), txt(names(k)%replace(".", "/")))
+            if (names(k)%starts_with(NON_COORD)) then
+                dimpath = names(k)%slice(len_trim(NON_COORD) + 1, -1)
+                nodes(k) = dd%node(ids%name%str(), txt(dimpath%replace(".", "/")))
+            else
+                name = group // "/" // names(k)
+                if (dimension_only(name)) cycle
+                nodes(k) = dd%node(ids%name%str(), txt(names(k)%replace(".", "/")))
+            end if
+        end do
+        ! Data Dictionary order (node numbers) resizes every array of structures before
+        ! the nodes below it
+        perm = sort_index(nodes)
+        do kk = 1, size(perm)
+            k = perm(kk)
+            node = nodes(k)
             if (node == 0) cycle
-            if (dd%kind(node) == DD_STRUCTURE) cycle
             name = group // "/" // names(k)
+            if (dd%kind(node) == DD_STRUCTURE) cycle
             ndim = dd%rank(node)
             dims = meta%dimensions(node, homogeneous)
             naos = size(dims) - ndim
@@ -936,6 +966,17 @@ contains
         end do
 
     contains
+
+        logical function dimension_only(path)
+            type(string_t), intent(in) :: path
+            type(string_t) :: label
+            type(fortio_status_t) :: st
+
+            dimension_only = .false.
+            if (.not. h5%has_attribute(path%str(), "NAME")) return
+            call h5%read_attribute(path%str(), "NAME", label, st)
+            if (st%ok()) dimension_only = label%starts_with(DIM_ONLY)
+        end function dimension_only
 
         function path_of(j) result(p)
             integer, intent(in) :: j
@@ -1022,45 +1063,44 @@ contains
 
     end subroutine read_ids
 
-    !> Sort names in character order; groups hold at most a few thousand variables.
-    subroutine sort(a)
-        type(string_t), intent(inout) :: a(:)
-        type(string_t) :: tmp
-        integer :: i, j
+    !> Permutation that orders `key` ascending (stable merge sort).
+    pure function sort_index(key) result(perm)
+        integer, intent(in) :: key(:)
+        integer, allocatable :: perm(:)
+        integer, allocatable :: tmp(:)
+        integer :: n, width, lo, mid, hi, i, j, k
 
-        do i = 2, size(a)
-            tmp = a(i)
-            j = i - 1
-            do while (j >= 1)
-                if (.not. (tmp < a(j))) exit
-                a(j + 1) = a(j)
-                j = j - 1
+        n = size(key)
+        perm = [(i, i=1, n)]
+        allocate (tmp(n))
+        width = 1
+        do while (width < n)
+            do lo = 1, n, 2 * width
+                mid = min(lo + width, n + 1)
+                hi = min(lo + 2 * width, n + 1)
+                i = lo
+                j = mid
+                do k = lo, hi - 1
+                    if (i < mid .and. (j >= hi .or. key(perm(min(i, n))) <= key(perm(min(j, n))))) then
+                        tmp(k) = perm(i)
+                        i = i + 1
+                    else
+                        tmp(k) = perm(j)
+                        j = j + 1
+                    end if
+                end do
             end do
-            a(j + 1) = tmp
+            perm = tmp
+            width = 2 * width
         end do
-    end subroutine sort
+    end function sort_index
 
     !> Filled nodes in Data Dictionary order.
-    subroutine order_by_dd(filled, meta)
+    subroutine order_by_dd(filled)
         type(filled_t), intent(inout) :: filled(:)
-        type(nc_meta_t), intent(in) :: meta
-        integer, allocatable :: rank(:), key(:)
-        type(filled_t), allocatable :: sorted(:)
-        integer :: k, i
+        integer :: k
 
-        allocate (rank(meta%dd%count))
-        rank = 0
-        do k = 1, size(meta%order)
-            rank(meta%order(k)) = k
-        end do
-        key = [(rank(filled(k)%dd), k=1, size(filled))]
-        allocate (sorted(size(filled)))
-        do k = 1, size(filled)
-            i = minloc(key, 1)
-            sorted(k) = filled(i)
-            key(i) = huge(1)
-        end do
-        filled = sorted
+        filled = filled(sort_index([(filled(k)%dd, k=1, size(filled))]))
     end subroutine order_by_dd
 
 end module fortimas_netcdf

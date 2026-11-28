@@ -27,7 +27,7 @@ program test_netcdf
     call get_environment_variable("FORTIMAS_DD_DIR", dir, n)
     if (n == 0) then
         print "(a)", "FORTIMAS_DD_DIR not set, netCDF round trip not checked"
-        stop
+        stop 77
     end if
     call dd%load(dir(1:n) // "/4.1.1.xml", st)
     call check()

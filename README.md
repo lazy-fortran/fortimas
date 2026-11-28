@@ -63,5 +63,8 @@ cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build
 
 The tests compare the Data Dictionary reader with Python's ElementTree, check the
 netCDF files with netCDF4-python and `ncdump`, and run the C API from C and Python.
+With `FORTIMAS_IMAS_PYTHON` pointing to a Python interpreter that has
+`imas-python[netcdf]` installed, the CTest case `imas_interop` exchanges every IDS of DD 3.42.2 and
+4.1.1, filled with random data, with IMAS-Python in both directions.
 
 The plan is in [ROADMAP.md](ROADMAP.md).

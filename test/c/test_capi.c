@@ -39,7 +39,7 @@ int main(void)
     expect(fortimas_api_version() == FORTIMAS_API_VERSION, "API version");
     if (dir == NULL || dir[0] == '\0') {
         printf("FORTIMAS_DD_DIR not set, C API not checked\n");
-        return 0;
+        return 77;
     }
     snprintf(path, sizeof path, "%s/4.1.1.xml", dir);
     check(fortimas_dd_load(path, &dd), "dd_load");
