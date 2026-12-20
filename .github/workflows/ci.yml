@@ -8,6 +8,8 @@
 # .github/ci/apt-packages lists, one per line.
 name: ci
 on:
+  push:
+    branches: [main]
   pull_request:
   merge_group:
   schedule:
