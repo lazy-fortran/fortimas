@@ -1,0 +1,17 @@
+#!/bin/sh
+# All tests compare with the released Data Dictionaries and with IMAS-Python.
+# Both are large, so only the nightly run and runs started by hand get them.
+set -eu
+case ${GITHUB_EVENT_NAME:-} in
+schedule | workflow_dispatch) ;;
+*)
+    fo build
+    exec fo test --since HEAD^
+    ;;
+esac
+FORTIMAS_DD_DIR=$(tools/fetch-dd "$TMPDIR/fortimas-dd")
+export FORTIMAS_DD_DIR
+python3 -m venv "$TMPDIR/imas"
+"$TMPDIR/imas/bin/pip" install -q "imas-python[netcdf]==2.3.1" "imas-core==5.7.3"
+export FORTIMAS_IMAS_PYTHON="$TMPDIR/imas/bin/python"
+exec fo test --all
